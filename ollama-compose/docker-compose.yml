@@ -1,0 +1,25 @@
+# 로컬 LLM 서빙용 Ollama.
+# API: http://localhost:11434
+# 모델 예: docker exec -it ollama ollama pull llama3.2
+# NVIDIA GPU 가 있으면 deploy.resources 주석을 해제한다.
+services:
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ollama
+    restart: unless-stopped
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    # NVIDIA GPU 사용 시 아래 주석 해제
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+volumes:
+  ollama_data:
+    name: ollama_data

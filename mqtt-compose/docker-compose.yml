@@ -1,0 +1,16 @@
+# 현장 값 MQTT 브로커. AAS 서버, 발행 프로세스, 외부 구독자가 같이 쓴다.
+# 이 호스트에 mosquitto 가 이미 1883 을 쓰고 있으면 실행하지 않는다.
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: mosquitto
+    restart: unless-stopped
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mosquitto_data:/mosquitto/data
+
+volumes:
+  mosquitto_data:
+    name: mosquitto_data
