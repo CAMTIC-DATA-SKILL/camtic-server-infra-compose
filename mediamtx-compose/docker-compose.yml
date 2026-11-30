@@ -1,0 +1,80 @@
+# 실시간 미디어 서버 / 프록시 (RTSP, RTMP, HLS, WebRTC, SRT) + ffmpeg 카메라 publisher.
+# 이미지 기본 설정으로 기동한다. RTSP 는 TCP 전송만 사용한다.
+#
+# 포트:
+#   8554/tcp  RTSP
+#   1935/tcp  RTMP
+#   8888/tcp  HLS        http://localhost:8888/<path>
+#   8889/tcp  WebRTC     http://localhost:8889/<path>
+#   8890/udp  SRT
+#   8189/udp  WebRTC ICE
+#
+# 사용법 (cp .env.example .env 후):
+#   MediaMTX 만:        docker compose up -d
+#   USB 웹캠 -> WebRTC:  docker compose --profile webcam up -d
+#   IP 카메라(RTSP):     docker compose --profile rtsp up -d
+#   시청:               http://localhost:8889/cam1   (cam1 = STREAM_PATH)
+#
+# 외부 송출 예: rtmp://localhost:1935/mystream
+#               rtsp://localhost:8554/mystream
+services:
+  mediamtx:
+    image: bluenviron/mediamtx:1
+    container_name: mediamtx
+    restart: unless-stopped
+    environment:
+      - MTX_RTSPTRANSPORTS=tcp
+      # WebRTC ICE 후보를 클라이언트가 접속하는 주소(Tailscale IP) 하나로 고정한다.
+      # 컨테이너 내부 IP(172.x)가 후보에 섞이면 ffmpeg whip 이 첫 후보로 잘못 붙는다.
+      - MTX_WEBRTCIPSFROMINTERFACES=no
+      - MTX_WEBRTCADDITIONALHOSTS=100.85.98.14
+      # 다른 PC 에서 WebRTC 로 볼 때: 서버 IP 지정 (예: 192.168.0.20)
+      # - MTX_WEBRTCADDITIONALHOSTS=192.168.0.20
+    ports:
+      - "8554:8554"
+      - "1935:1935"
+      - "8888:8888"
+      - "8889:8889"
+      - "8890:8890/udp"
+      - "8189:8189/udp"
+
+  # USB 웹캠(V4L2) -> ffmpeg(H.264) -> MediaMTX
+  ffmpeg-webcam:
+    profiles: ["webcam"]
+    image: linuxserver/ffmpeg:latest
+    container_name: ffmpeg-webcam
+    restart: unless-stopped
+    depends_on:
+      - mediamtx
+    entrypoint: ["/bin/sh", "/publish.sh"]
+    environment:
+      - INPUT_MODE=v4l2
+      - V4L2_DEVICE=${V4L2_DEVICE:-/dev/video0}
+      - VIDEO_SIZE=${VIDEO_SIZE:-640x480}
+      - FRAMERATE=${FRAMERATE:-30}
+      - BITRATE=${BITRATE:-2000k}
+      - STREAM_PATH=${STREAM_PATH:-cam1}
+    devices:
+      - "${V4L2_DEVICE:-/dev/video0}:${V4L2_DEVICE:-/dev/video0}"
+    group_add:
+      - video
+    volumes:
+      - ./ffmpeg/publish.sh:/publish.sh:ro
+
+  # IP 카메라(RTSP) -> ffmpeg(H.264 재인코딩) -> MediaMTX
+  ffmpeg-rtsp:
+    profiles: ["rtsp"]
+    image: linuxserver/ffmpeg:latest
+    container_name: ffmpeg-rtsp
+    restart: unless-stopped
+    depends_on:
+      - mediamtx
+    entrypoint: ["/bin/sh", "/publish.sh"]
+    environment:
+      - INPUT_MODE=rtsp
+      - RTSP_SOURCE=${RTSP_SOURCE:-}
+      - FRAMERATE=${FRAMERATE:-30}
+      - BITRATE=${BITRATE:-2000k}
+      - STREAM_PATH=${STREAM_PATH:-cam1}
+    volumes:
+      - ./ffmpeg/publish.sh:/publish.sh:ro
