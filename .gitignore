@@ -35,3 +35,5 @@ build/
 
 # Node.js
 node_modules/
+# cam-streaming-compose 설정은 커밋 대상
+!cam-streaming-compose/.env

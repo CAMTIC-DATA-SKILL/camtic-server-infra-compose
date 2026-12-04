@@ -24,10 +24,12 @@ services:
     restart: unless-stopped
     environment:
       - MTX_RTSPTRANSPORTS=tcp
-      # WebRTC ICE 후보를 클라이언트가 접속하는 주소(Tailscale IP) 하나로 고정한다.
+      # WebRTC ICE 후보를 클라이언트가 접속하는 주소(서버 LAN IP) 하나로 고정한다.
       # 컨테이너 내부 IP(172.x)가 후보에 섞이면 ffmpeg whip 이 첫 후보로 잘못 붙는다.
+      # 주의: 0.0.0.0 은 후보 주소로 쓸 수 없다 (Windows ffmpeg: Error -10049).
+      # Tailscale 로 접속하는 클라이언트면 100.85.98.14 로 바꾼다.
       - MTX_WEBRTCIPSFROMINTERFACES=no
-      - MTX_WEBRTCADDITIONALHOSTS=100.85.98.14
+      - MTX_WEBRTCADDITIONALHOSTS=192.168.1.86
       # 다른 PC 에서 WebRTC 로 볼 때: 서버 IP 지정 (예: 192.168.0.20)
       # - MTX_WEBRTCADDITIONALHOSTS=192.168.0.20
     ports:

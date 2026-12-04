@@ -1,0 +1,17 @@
+# NVIDIA GPU 인코딩(h264_nvenc) 용 겹침 파일. .env 의 COMPOSE_FILE 에 넣었을 때만 적용된다.
+# 요구사항: NVIDIA 드라이버 + nvidia-container-toolkit (Linux) 또는 Docker Desktop WSL2 GPU 지원 (Windows).
+x-nvidia: &nvidia
+  environment:
+    - NVIDIA_VISIBLE_DEVICES=all
+    - NVIDIA_DRIVER_CAPABILITIES=compute,video,utility
+  deploy:
+    resources:
+      reservations:
+        devices:
+          - driver: nvidia
+            count: all
+            capabilities: [gpu, video]
+
+services:
+  cam-v4l2: *nvidia
+  cam-rtsp: *nvidia

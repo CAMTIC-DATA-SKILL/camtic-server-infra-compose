@@ -1,0 +1,61 @@
+# 카메라 영상을 ffmpeg(H.264) 로 인코딩해 RTSP 로 송출하는 컨테이너. Linux / Windows(Docker Desktop) 공용.
+# URL / 디바이스 / 인코딩 파라미터는 같은 폴더의 .env 에서만 바꾼다.
+#
+# 입력 소스별 서비스 (.env 의 COMPOSE_PROFILES 로 선택):
+#   v4l2  USB 웹캠(/dev/videoN) 직접 입력.  Linux 호스트 전용.
+#   rtsp  RTSP 주소(IP 카메라 등)를 입력.   Linux / Windows 모두 가능.
+#
+# NVIDIA GPU 인코딩(h264_nvenc) 은 docker-compose.nvidia.yml 을 겹쳐서 쓴다 (.env 의 COMPOSE_FILE).
+#
+# 사용법 (OS 와 관계없이 동일):
+#   docker compose up -d       # 기동. restart: unless-stopped 라 재부팅 후에도 자동 실행된다.
+#   docker compose logs -f
+#   docker compose down
+#
+# Windows 에서 USB 웹캠을 쓰려면:
+#   Docker Desktop(Linux 컨테이너)은 USB 카메라를 직접 넘기지 못한다. 아래 중 하나를 쓴다.
+#   1) 웹캠을 다른 곳에서 RTSP 로 먼저 내보내고 이 compose 의 rtsp 서비스로 받는다.
+#   2) Windows 에 ffmpeg 를 설치해 직접 실행한다 (-f dshow -i video="카메라 이름").
+#   3) WSL2 에 usbipd-win 으로 카메라를 붙이고(UVC 지원 커널 필요) v4l2 서비스를 쓴다.
+
+x-common: &common
+  # latest(9.x) 는 NVENC API 13.1(드라이버 610+) 을 요구한다. 드라이버 580 에서는 8.0.1 을 쓴다.
+  image: ${FFMPEG_IMAGE:-linuxserver/ffmpeg:8.0.1}
+  # ffmpeg 가 끊기거나 종료돼도 compose 가 다시 띄운다 (카메라/서버 일시 장애 복구).
+  restart: unless-stopped
+
+services:
+  # USB 웹캠(V4L2) -> H.264 -> RTSP   (Linux 전용)
+  cam-v4l2:
+    <<: *common
+    profiles: ["v4l2"]
+    container_name: cam-streaming-v4l2
+    devices:
+      - "${CAM_DEVICE:-/dev/video0}:${CAM_DEVICE:-/dev/video0}"
+    group_add:
+      - video
+    # 이미지의 기본 entrypoint 가 ffmpeg 이므로 인자만 넘긴다.
+    command: >-
+      -hide_banner -loglevel ${FFMPEG_LOGLEVEL:-warning}
+      -f v4l2 -input_format ${INPUT_FORMAT:-mjpeg}
+      -video_size ${VIDEO_SIZE:-1280x720} -framerate ${FRAMERATE:-30}
+      -i "${CAM_DEVICE:-/dev/video0}"
+      -c:v ${ENCODER:-libx264} -preset ${PRESET:-ultrafast} -tune ${TUNE:-zerolatency}
+      -profile:v ${PROFILE:-baseline} -pix_fmt ${PIX_FMT:-yuv420p}
+      -b:v ${BITRATE:-2500k} -g ${GOP:-30} -bf ${BFRAMES:-0} -an
+      -f rtsp -rtsp_transport ${RTSP_TRANSPORT:-tcp} "${RTSP_URL:?RTSP_URL 이 필요합니다 (.env)}"
+
+  # RTSP 입력(IP 카메라 등) -> H.264 재인코딩 -> RTSP   (Linux / Windows)
+  cam-rtsp:
+    <<: *common
+    profiles: ["rtsp"]
+    container_name: cam-streaming-rtsp
+    command: >-
+      -hide_banner -loglevel ${FFMPEG_LOGLEVEL:-warning}
+      -rtsp_transport ${SOURCE_TRANSPORT:-tcp}
+      -i "${SOURCE_URL:?SOURCE_URL 이 필요합니다 (.env)}"
+      -vf scale=s=${VIDEO_SIZE:-1280x720},fps=${FRAMERATE:-30}
+      -c:v ${ENCODER:-libx264} -preset ${PRESET:-ultrafast} -tune ${TUNE:-zerolatency}
+      -profile:v ${PROFILE:-baseline} -pix_fmt ${PIX_FMT:-yuv420p}
+      -b:v ${BITRATE:-2500k} -g ${GOP:-30} -bf ${BFRAMES:-0} -an
+      -f rtsp -rtsp_transport ${RTSP_TRANSPORT:-tcp} "${RTSP_URL:?RTSP_URL 이 필요합니다 (.env)}"
